@@ -2,6 +2,10 @@
 
 Testing Lavarel Rust vs. Spring Boot performance.
 
+## Benchmark architecture
+
+See ARCHITECTURE.md
+
 ## Running apps
 
 ### Lavarel Rust with Rust 1.99+
