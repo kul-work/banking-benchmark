@@ -1,0 +1,5 @@
+# Java
+/target
+
+# Local environment
+application.properties
