@@ -1,11 +1,11 @@
-# Banking Microservices Benchmark Architecture
+# Banking Monolith Benchmark Architecture
 
-This document defines a simple, benchmark-oriented banking system with **three microservices**: `accounts`, `payments`, and `ledger`.
+This document defines a simple, benchmark-oriented banking system structured as a **modular monolith per technology**, each containing **three internal services (modules)**: `accounts`, `payments`, and `ledger`.
 
 The goal is to implement the same architecture and business logic in both:
 
-- **Laravel Rust**
-- **Spring Boot**
+- **Laravel Rust** (1 monolith app with 3 internal services)
+- **Spring Boot** (1 monolith app with 3 internal services)
 
 Then compare them under identical workloads, infrastructure, data, and observability.
 
@@ -32,32 +32,32 @@ This is not a production banking system. It is a controlled benchmark architectu
 
 ## 2. High-Level Architecture
 
+Each technology stack runs as a single deployable application containing three modular internal services that communicate in-process:
+
 ```text
-                 ┌──────────────┐
-   Client ──────▶│ API Gateway  │
-                 └──────┬───────┘
-                        │ HTTP / JSON
-        ┌───────────────┼────────────────┐
-        ▼               ▼                ▼
- ┌────────────┐ ┌────────────┐ ┌────────────┐
- │ accounts   │ │ payments   │ │  ledger    │
- │ service    │ │ service    │ │  service   │
- └─────┬──────┘ └─────┬──────┘ └─────┬──────┘
-       │              │              │
-       └────── PostgreSQL ───────────┘
-                      │
-              ┌───────┴────────┐
-              │ Redis / SQS    │
-              └────────────────┘
+                 ┌───────────────────────────────────────────┐
+   Client ──────▶│       Banking Monolith (Rust / Java)      │
+                 │                                           │
+                 │  ┌───────────┐ ┌───────────┐ ┌─────────┐  │
+                 │  │ accounts  │◀┤ payments  │▶│ ledger  │  │
+                 │  │  service  │ │  service  │ │ service │  │
+                 │  └─────┬─────┘ └─────┬─────┘ └────┬────┘  │
+                 └────────┼─────────────┼────────────┼───────┘
+                          │             │            │
+                          └────── PostgreSQL ────────┘
+                                        │
+                                ┌───────┴────────┐
+                                │ Redis / SQS    │
+                                └────────────────┘
 ```
 
-### Services
+### Internal Services
 
 | Service | Responsibility |
 |---|---|
-| `accounts-service` | Customers, accounts, balances, holds |
-| `payments-service` | Payment initiation, orchestration, payment state |
-| `ledger-service` | Immutable financial ledger, balance history, reconciliation |
+| `accounts` | Customers, accounts, balances, holds |
+| `payments` | Payment initiation, orchestration, payment state |
+| `ledger` | Immutable financial ledger, balance history, reconciliation |
 
 ### Shared infrastructure
 
@@ -65,7 +65,7 @@ This is not a production banking system. It is a controlled benchmark architectu
 |---|---|
 | PostgreSQL | Primary database |
 | Redis or SQS | Asynchronous events and queue processing |
-| OpenTelemetry | Distributed tracing |
+| OpenTelemetry | Application & database tracing |
 | Prometheus / Grafana | Metrics and dashboards |
 | k6 / Gatling / Locust | Load testing |
 
@@ -73,7 +73,9 @@ This is not a production banking system. It is a controlled benchmark architectu
 
 ## 3. Service Boundaries
 
-### 3.1 accounts-service
+Even though all three services live in the same monolith process, strict module boundaries are enforced.
+
+### 3.1 `accounts` service
 
 Owns:
 
@@ -83,9 +85,9 @@ Owns:
 - Reserved balance
 - Account holds
 
-This service is the only service allowed to modify account balances and holds.
+This service is the only module allowed to modify account balances and holds.
 
-### 3.2 payments-service
+### 3.2 `payments` service
 
 Owns:
 
@@ -94,9 +96,9 @@ Owns:
 - Payment orchestration
 - Payment events
 
-It does **not** directly update account balances. It calls `accounts-service` to reserve and capture funds.
+It does **not** directly update account tables or balances. It calls the `accounts` service in-process to reserve, capture, or release funds, and the `ledger` service in-process to record entries.
 
-### 3.3 ledger-service
+### 3.3 `ledger` service
 
 Owns:
 
@@ -111,9 +113,9 @@ This service is append-only from a business perspective.
 
 ## 4. Database Design
 
-Each service owns its own schema. Do not share tables between services.
+Each internal service owns its own tables. Do not bypass service boundaries to mutate another service's tables directly.
 
-### 4.1 accounts-service
+### 4.1 `accounts` service
 
 ```sql
 CREATE TABLE customers (
@@ -154,7 +156,7 @@ CREATE INDEX idx_holds_payment
   ON account_holds (payment_id);
 ```
 
-### 4.2 payments-service
+### 4.2 `payments` service
 
 ```sql
 CREATE TABLE payments (
@@ -191,7 +193,7 @@ CREATE INDEX idx_payment_events_payment
   ON payment_events (payment_id);
 ```
 
-### 4.3 ledger-service
+### 4.3 `ledger` service
 
 ```sql
 CREATE TABLE ledger_entries (
@@ -227,7 +229,7 @@ All mutating endpoints should support an `Idempotency-Key` header.
 Idempotency-Key: 7d9f2c1e-8b2a-4b7e-9a1f-3a8e7b2f1c44
 ```
 
-### 5.1 accounts-service
+### 5.1 `accounts` service
 
 #### Create account
 
@@ -334,7 +336,7 @@ Response:
 }
 ```
 
-### 5.2 payments-service
+### 5.2 `payments` service
 
 #### Create payment
 
@@ -397,7 +399,7 @@ Response:
 }
 ```
 
-### 5.3 ledger-service
+### 5.3 `ledger` service
 
 #### Create ledger entries
 
@@ -492,37 +494,36 @@ Response:
 
 ## 6. Payment Flow
 
-This is the main benchmark journey.
+This is the main benchmark journey, orchestrated in-process inside the monolith.
 
 ```text
-1. Client → payments-service
-   POST /payments
+1. Client → POST /payments (payments service)
 
-2. payments-service → accounts-service
-   POST /accounts/{source_account_id}/holds
+2. payments service → accounts service (in-process)
+   Reserve funds / create hold for source_account_id
 
-3. accounts-service
+3. accounts service
    Validates balance
    Creates hold
    Moves amount from available_balance to reserved_balance
 
-4. payments-service → ledger-service
-   POST /ledger/entries
+4. payments service → ledger service (in-process)
+   Record debit and credit entries
 
-5. ledger-service
+5. ledger service
    Creates debit entry
    Creates credit entry
    Commits both entries in one transaction
 
-6. payments-service → accounts-service
-   POST /holds/{hold_id}/capture
+6. payments service → accounts service (in-process)
+   Capture hold
 
-7. accounts-service
+7. accounts service
    Captures hold
    Reduces available_balance
    Clears reserved_balance
 
-8. payments-service
+8. payments service
    Marks payment as COMPLETED
    Publishes PaymentCompleted event
 
@@ -760,7 +761,7 @@ Duration:
 
 ### 12.4 End-to-end journey
 
-Purpose: measure the full payment flow across all services.
+Purpose: measure the full payment flow across all three internal services.
 
 ```text
 POST /payments
@@ -826,8 +827,8 @@ For a fair comparison:
 10. Measure warm steady-state performance, not only cold start.
 11. Disable debug logging and profiling during benchmarking.
 12. Measure CPU, memory, DB connections, and queue depth alongside latency.
-13. Use distributed tracing to identify bottlenecks.
-14. Test both isolated services and end-to-end journeys.
+13. Use OpenTelemetry tracing to identify bottlenecks.
+14. Test both isolated module endpoints and end-to-end journeys.
 
 ---
 
@@ -857,7 +858,7 @@ Cooldown:      0 payments/s for 2 minutes
 
 ## 16. Observability
 
-Instrument every service with:
+Instrument each application and its internal services with:
 
 - Request rate
 - Latency histograms
@@ -886,13 +887,15 @@ banking-benchmark/
 │       ├── write-heavy.js
 │       └── payment-journey.js
 ├── laravel-rust/
-│   ├── accounts/
-│   ├── payments/
-│   └── ledger/
+│   └── src/
+│       ├── accounts/
+│       ├── payments/
+│       └── ledger/
 ├── spring-boot/
-│   ├── accounts/
-│   ├── payments/
-│   └── ledger/
+│   └── src/
+│       ├── accounts/
+│       ├── payments/
+│       └── ledger/
 ├── infra/
 │   ├── docker-compose.yml
 │   ├── postgres/
@@ -921,56 +924,20 @@ services:
     ports:
       - "6379:6379"
 
-  accounts-service:
+  laravel-rust-app:
     build:
-      context: ./laravel-rust/accounts
+      context: ./laravel-rust
     ports:
-      - "8081:8080"
+      - "8080:8080"
     depends_on:
       - postgres
       - redis
 
-  payments-service:
+  spring-boot-app:
     build:
-      context: ./laravel-rust/payments
+      context: ./spring-boot
     ports:
-      - "8082:8080"
-    depends_on:
-      - postgres
-      - redis
-
-  ledger-service:
-    build:
-      context: ./laravel-rust/ledger
-    ports:
-      - "8083:8080"
-    depends_on:
-      - postgres
-      - redis
-
-  spring-accounts-service:
-    build:
-      context: ./spring-boot/accounts
-    ports:
-      - "8181:8080"
-    depends_on:
-      - postgres
-      - redis
-
-  spring-payments-service:
-    build:
-      context: ./spring-boot/payments
-    ports:
-      - "8182:8080"
-    depends_on:
-      - postgres
-      - redis
-
-  spring-ledger-service:
-    build:
-      context: ./spring-boot/ledger
-    ports:
-      - "8183:8080"
+      - "8180:8080"
     depends_on:
       - postgres
       - redis
@@ -1001,9 +968,9 @@ Use this architecture to compare Laravel Rust and Spring Boot fairly.
 
 For the first benchmark:
 
-- Start with `accounts-service`.
-- Then implement `ledger-service`.
-- Then implement `payments-service`.
+- Start with the `accounts` service.
+- Then implement the `ledger` service.
+- Then implement the `payments` service.
 - Run baseline and read-heavy tests first.
 - Add write-heavy and end-to-end tests after correctness is validated.
 

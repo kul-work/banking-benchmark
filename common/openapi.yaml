@@ -1,35 +1,28 @@
 openapi: 3.0.3
 info:
-  title: Banking Microservices Benchmark API
+  title: Banking Monolith Benchmark API
   version: 1.0.0
   description: |
-    Unified OpenAPI contract for the Banking Microservices Benchmark (`accounts-service`,
-    `payments-service`, and `ledger-service`). Both the Laravel Rust and Spring Boot
-    implementations must adhere to this exact contract.
+    Unified OpenAPI contract for the Banking Monolith Benchmark, where each technology stack
+    implements a single monolith containing three internal services (`accounts`, `payments`,
+    and `ledger`). Both the Laravel Rust and Spring Boot implementations must adhere to this
+    exact contract.
 
 servers:
-  - url: http://localhost:8081
-    description: Laravel Rust - accounts-service
-  - url: http://localhost:8082
-    description: Laravel Rust - payments-service
-  - url: http://localhost:8083
-    description: Laravel Rust - ledger-service
-  - url: http://localhost:8181
-    description: Spring Boot - accounts-service
-  - url: http://localhost:8182
-    description: Spring Boot - payments-service
-  - url: http://localhost:8183
-    description: Spring Boot - ledger-service
+  - url: http://localhost:8080
+    description: Laravel Rust - Banking Monolith
+  - url: http://localhost:8180
+    description: Spring Boot - Banking Monolith
 
 tags:
   - name: health
-    description: Service health check endpoints
-  - name: accounts-service
-    description: Customers, accounts, balances, and holds
-  - name: payments-service
-    description: Payment initiation, orchestration, and lifecycle
-  - name: ledger-service
-    description: Immutable financial ledger and balance history
+    description: Application health check endpoint
+  - name: accounts
+    description: Customers, accounts, balances, and holds (accounts service)
+  - name: payments
+    description: Payment initiation, orchestration, and lifecycle (payments service)
+  - name: ledger
+    description: Immutable financial ledger and balance history (ledger service)
 
 paths:
   /health:
@@ -50,7 +43,7 @@ paths:
   /accounts:
     post:
       tags:
-        - accounts-service
+        - accounts
       summary: Create account
       operationId: createAccount
       parameters:
@@ -96,7 +89,7 @@ paths:
   /accounts/{account_id}:
     get:
       tags:
-        - accounts-service
+        - accounts
       summary: Get account
       operationId: getAccount
       parameters:
@@ -118,7 +111,7 @@ paths:
   /accounts/{account_id}/holds:
     post:
       tags:
-        - accounts-service
+        - accounts
       summary: Create hold
       description: Reserves funds from available_balance into reserved_balance using optimistic locking.
       operationId: createHold
@@ -166,7 +159,7 @@ paths:
   /holds/{hold_id}/capture:
     post:
       tags:
-        - accounts-service
+        - accounts
       summary: Capture hold
       description: Captures an active hold and clears the reserved_balance.
       operationId: captureHold
@@ -211,7 +204,7 @@ paths:
   /holds/{hold_id}/release:
     post:
       tags:
-        - accounts-service
+        - accounts
       summary: Release hold
       description: Releases an active hold and returns funds from reserved_balance to available_balance.
       operationId: releaseHold
@@ -250,9 +243,9 @@ paths:
   /payments:
     post:
       tags:
-        - payments-service
+        - payments
       summary: Create payment
-      description: Initiates and orchestrates a payment across accounts-service and ledger-service.
+      description: Initiates and orchestrates a payment across the internal accounts and ledger services.
       operationId: createPayment
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -303,7 +296,7 @@ paths:
   /payments/{payment_id}:
     get:
       tags:
-        - payments-service
+        - payments
       summary: Get payment
       operationId: getPayment
       parameters:
@@ -325,7 +318,7 @@ paths:
   /payments/{payment_id}/cancel:
     post:
       tags:
-        - payments-service
+        - payments
       summary: Cancel payment
       operationId: cancelPayment
       parameters:
@@ -360,7 +353,7 @@ paths:
   /ledger/entries:
     post:
       tags:
-        - ledger-service
+        - ledger
       summary: Create ledger entries
       description: Atomically appends debit and credit ledger entries for a payment in a single transaction.
       operationId: createLedgerEntries
@@ -407,7 +400,7 @@ paths:
   /accounts/{account_id}/balance-history:
     get:
       tags:
-        - ledger-service
+        - ledger
       summary: Get balance history
       operationId: getAccountBalanceHistory
       parameters:
@@ -429,7 +422,7 @@ paths:
   /payments/{payment_id}/entries:
     get:
       tags:
-        - ledger-service
+        - ledger
       summary: Get payment ledger entries
       operationId: getPaymentLedgerEntries
       parameters:
