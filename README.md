@@ -1,4 +1,4 @@
-### Lavarel Rust
+### Lavarel Rust with Rust 1.99+
 
 cd ./lavarel-rust
 
@@ -9,7 +9,6 @@ laravel dev
 npm run build
 cargo build --release
 cargo run
-
 
 ### Spring Boot with Java 21
 
