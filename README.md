@@ -28,4 +28,4 @@ mvn spring-boot:run
 
 ## RUN BENCHMARKS
 
-k6 run ./common/k6/script.js --summary-export=reports\script.json
+k6 run ./common/k6/script.js --summary-export=reports/script.json

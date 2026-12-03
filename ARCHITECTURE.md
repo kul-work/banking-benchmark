@@ -689,8 +689,7 @@ Run the same scenarios for both implementations.
 Purpose: measure framework overhead without database work.
 
 ```text
-GET /health
-GET /accounts/{id}
+GET /api/version
 ```
 
 Load:
