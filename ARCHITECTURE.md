@@ -47,7 +47,7 @@ Each technology stack runs as a single deployable application containing three m
                           └────── PostgreSQL ────────┘
                                         │
                                 ┌───────┴────────┐
-                                │ Redis Streams  │
+                                │ Redis (lists)  │
                                 └────────────────┘
 ```
 
@@ -64,7 +64,7 @@ Each technology stack runs as a single deployable application containing three m
 | Component | Purpose |
 |---|---|
 | PostgreSQL | Primary database |
-| Redis Streams | Asynchronous events and queue processing (same broker for both stacks) |
+| Redis (lists) | Asynchronous events and queue processing (same broker for both stacks) |
 | OpenTelemetry | Application & database tracing |
 | Prometheus / Grafana | Metrics and dashboards |
 | k6 / Gatling / Locust | Load testing |
@@ -526,7 +526,7 @@ This is the main benchmark journey, orchestrated in-process inside the monolith.
 8. payments service
    Marks payment as COMPLETED
    Commits the transaction
-   Publishes PaymentCompleted event to Redis Streams (after commit)
+   Publishes PaymentCompleted event to the Redis queues (after commit)
 
 9. notification-worker
    Consumes PaymentCompleted event
@@ -658,31 +658,38 @@ Queue consumers:
 - Audit worker
 - Reporting worker
 
-Both stacks use **Redis Streams** as the only broker, so the benchmark compares the frameworks, not different brokers.
+Both stacks use **Redis lists** as the only broker, so the benchmark compares the frameworks, not different brokers. Redis lists are what the Laravel Rust `redis` queue driver uses (`QUEUE_CONNECTION=redis`).
 
 | Setting | Value |
 |---|---|
-| Stream | `banking:payment-events` |
-| Producer | `XADD banking:payment-events * ...` |
-| Consumer groups | `notification`, `audit`, `reporting` (one per worker) |
-| Consumer | `XREADGROUP` + `XACK`, one message processed at a time |
-| Stream trimming | `XADD ... MAXLEN ~ 1000000` |
+| Queues | `notification`, `audit`, `reporting` (one Redis list per worker) |
+| Producer | One job per queue for each event, pushed with `RPUSH` (3 pushes per completed payment) |
+| Consumer | Blocking pop, one job processed at a time |
+| Delivery | At-least-once: a job is removed only after it is handled |
+| Redis database | Dedicated to queues (DB 0), separate from any cache |
+
+How each stack meets this:
+
+- **Laravel Rust:** the built-in `redis` queue driver. Jobs are pushed to the list and held in a reserved sorted set while a worker runs them; run workers with `laravel queue:work`.
+- **Spring Boot:** Spring Data Redis. Push with `RPUSH`, consume with `BLMOVE <queue> <queue>:processing`, and `LREM` the job from the processing list after it is handled.
+
+The two drivers do not issue exactly the same Redis commands per job. Record Redis commands per second (`INFO commandstats`) alongside the other KPIs so that difference is visible in the report.
 
 ### 10.1 Publish after commit
 
 Events are published **only after the database transaction has committed**:
 
 1. The payment transaction commits (payment status, hold capture, ledger entries, `payment_events` row).
-2. The application then calls `XADD` on the stream.
-3. The HTTP response is returned after `XADD` completes.
+2. The application then pushes the jobs to the Redis lists.
+3. The HTTP response is returned after the pushes complete.
 
 Rules:
 
-- Never call `XADD` inside the database transaction. A rolled-back payment must never produce an event.
-- A failed `XADD` does not fail or roll back the payment. Log it and count it in a `payment_events_publish_failures` metric.
-- No outbox relay. The `payment_events` row is the durable record; losing an event on a crash between commit and `XADD` is acceptable for this benchmark because consumers do non-critical work.
+- Never push to Redis inside the database transaction. A rolled-back payment must never produce an event.
+- A failed push does not fail or roll back the payment. Log it and count it in a `payment_events_publish_failures` metric.
+- No outbox relay. The `payment_events` row is the durable record; losing an event on a crash between commit and the push is acceptable for this benchmark because consumers do non-critical work.
 
-Keep the consumer logic simple: read, log or increment a counter, acknowledge.
+Keep the consumer logic simple: pop, log or increment a counter, acknowledge.
 
 ---
 
@@ -695,7 +702,7 @@ Keep the consumer logic simple: read, log or increment a counter, acknowledge.
 | Database | PostgreSQL | PostgreSQL |
 | ORM | Laravel Rust ORM | Spring Data JPA or jOOQ |
 | Transactions | `db::transaction` | `@Transactional` |
-| Queue | Redis Streams (`XADD` / `XREADGROUP`) | Redis Streams via Spring Data Redis |
+| Queue | Redis lists via Laravel queues (`QUEUE_CONNECTION=redis`) | Redis lists via Spring Data Redis (`RPUSH` / `BLMOVE`) |
 | Event publishing | After commit | After commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`) |
 | Idempotency | Database unique key | Database unique key |
 | Optimistic locking | Version column | Version column |
