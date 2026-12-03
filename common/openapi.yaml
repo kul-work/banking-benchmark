@@ -1,0 +1,871 @@
+openapi: 3.0.3
+info:
+  title: Banking Microservices Benchmark API
+  version: 1.0.0
+  description: |
+    Unified OpenAPI contract for the Banking Microservices Benchmark (`accounts-service`,
+    `payments-service`, and `ledger-service`). Both the Laravel Rust and Spring Boot
+    implementations must adhere to this exact contract.
+
+servers:
+  - url: http://localhost:8081
+    description: Laravel Rust - accounts-service
+  - url: http://localhost:8082
+    description: Laravel Rust - payments-service
+  - url: http://localhost:8083
+    description: Laravel Rust - ledger-service
+  - url: http://localhost:8181
+    description: Spring Boot - accounts-service
+  - url: http://localhost:8182
+    description: Spring Boot - payments-service
+  - url: http://localhost:8183
+    description: Spring Boot - ledger-service
+
+tags:
+  - name: health
+    description: Service health check endpoints
+  - name: accounts-service
+    description: Customers, accounts, balances, and holds
+  - name: payments-service
+    description: Payment initiation, orchestration, and lifecycle
+  - name: ledger-service
+    description: Immutable financial ledger and balance history
+
+paths:
+  /health:
+    get:
+      tags:
+        - health
+      summary: Health check
+      description: Baseline HTTP endpoint without database work.
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /accounts:
+    post:
+      tags:
+        - accounts-service
+      summary: Create account
+      operationId: createAccount
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAccountRequest"
+      responses:
+        "200":
+          description: Original account returned for duplicate Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "201":
+          description: Account created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "404":
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{account_id}:
+    get:
+      tags:
+        - accounts-service
+      summary: Get account
+      operationId: getAccount
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Account details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountResponse"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{account_id}/holds:
+    post:
+      tags:
+        - accounts-service
+      summary: Create hold
+      description: Reserves funds from available_balance into reserved_balance using optimistic locking.
+      operationId: createHold
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHoldRequest"
+      responses:
+        "200":
+          description: Original hold returned for duplicate Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateHoldResponse"
+        "201":
+          description: Hold created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateHoldResponse"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict (optimistic locking failure)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Insufficient funds or invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /holds/{hold_id}/capture:
+    post:
+      tags:
+        - accounts-service
+      summary: Capture hold
+      description: Captures an active hold and clears the reserved_balance.
+      operationId: captureHold
+      parameters:
+        - $ref: "#/components/parameters/HoldId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Hold captured
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldStatusResponse"
+              example:
+                hold_id: b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e
+                status: CAPTURED
+        "404":
+          description: Hold not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Hold cannot be captured in its current state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Hold capture failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /holds/{hold_id}/release:
+    post:
+      tags:
+        - accounts-service
+      summary: Release hold
+      description: Releases an active hold and returns funds from reserved_balance to available_balance.
+      operationId: releaseHold
+      parameters:
+        - $ref: "#/components/parameters/HoldId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Hold released
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HoldStatusResponse"
+              example:
+                hold_id: b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e
+                status: RELEASED
+        "404":
+          description: Hold not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Hold cannot be released in its current state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments:
+    post:
+      tags:
+        - payments-service
+      summary: Create payment
+      description: Initiates and orchestrates a payment across accounts-service and ledger-service.
+      operationId: createPayment
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePaymentRequest"
+      responses:
+        "200":
+          description: Original payment returned for duplicate Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatePaymentResponse"
+        "201":
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatePaymentResponse"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Insufficient funds or invalid payment request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Ledger write failure or hold capture failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/{payment_id}:
+    get:
+      tags:
+        - payments-service
+      summary: Get payment
+      operationId: getPayment
+      parameters:
+        - $ref: "#/components/parameters/PaymentId"
+      responses:
+        "200":
+          description: Payment details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentResponse"
+        "404":
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/{payment_id}/cancel:
+    post:
+      tags:
+        - payments-service
+      summary: Cancel payment
+      operationId: cancelPayment
+      parameters:
+        - $ref: "#/components/parameters/PaymentId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "200":
+          description: Payment cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelPaymentResponse"
+        "404":
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Payment cannot be cancelled in its current state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /ledger/entries:
+    post:
+      tags:
+        - ledger-service
+      summary: Create ledger entries
+      description: Atomically appends debit and credit ledger entries for a payment in a single transaction.
+      operationId: createLedgerEntries
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLedgerEntriesRequest"
+      responses:
+        "200":
+          description: Original result returned for duplicate Idempotency-Key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateLedgerEntriesResponse"
+        "201":
+          description: Ledger entries created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateLedgerEntriesResponse"
+        "409":
+          description: Concurrent update conflict
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Validation error (e.g. unbalanced debit/credit entries)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Ledger write failure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /accounts/{account_id}/balance-history:
+    get:
+      tags:
+        - ledger-service
+      summary: Get balance history
+      operationId: getAccountBalanceHistory
+      parameters:
+        - $ref: "#/components/parameters/AccountId"
+      responses:
+        "200":
+          description: Account ledger balance history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccountBalanceHistoryResponse"
+        "404":
+          description: Account not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /payments/{payment_id}/entries:
+    get:
+      tags:
+        - ledger-service
+      summary: Get payment ledger entries
+      operationId: getPaymentLedgerEntries
+      parameters:
+        - $ref: "#/components/parameters/PaymentId"
+      responses:
+        "200":
+          description: Ledger entries associated with the payment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PaymentLedgerEntriesResponse"
+        "404":
+          description: Payment not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: Unique key to ensure idempotent execution of mutating requests.
+      schema:
+        type: string
+        format: uuid
+        example: 7d9f2c1e-8b2a-4b7e-9a1f-3a8e7b2f1c44
+
+    AccountId:
+      name: account_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+
+    HoldId:
+      name: hold_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e
+
+    PaymentId:
+      name: payment_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+        example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+
+  schemas:
+    Currency:
+      type: string
+      minLength: 3
+      maxLength: 3
+      pattern: "^[A-Z]{3}$"
+      example: EUR
+
+    AccountStatus:
+      type: string
+      enum:
+        - ACTIVE
+      example: ACTIVE
+
+    HoldStatus:
+      type: string
+      enum:
+        - ACTIVE
+        - CAPTURED
+        - RELEASED
+
+    PaymentStatus:
+      type: string
+      enum:
+        - PENDING
+        - COMPLETED
+        - FAILED
+        - CANCELLED
+
+    LedgerDirection:
+      type: string
+      enum:
+        - DEBIT
+        - CREDIT
+
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: UP
+
+    ErrorResponse:
+      type: object
+      required:
+        - error
+        - message
+      properties:
+        error:
+          type: string
+          example: INSUFFICIENT_FUNDS
+        message:
+          type: string
+          example: Available balance is insufficient for the requested hold.
+
+    CreateAccountRequest:
+      type: object
+      required:
+        - customer_id
+        - currency
+        - initial_balance
+      properties:
+        customer_id:
+          type: string
+          format: uuid
+          example: 3f1b7b0e-1d6a-4a7d-8b7c-2a1f4b9e6c11
+        currency:
+          $ref: "#/components/schemas/Currency"
+        initial_balance:
+          type: number
+          format: double
+          minimum: 0
+          example: 1000.00
+
+    AccountResponse:
+      type: object
+      required:
+        - id
+        - customer_id
+        - currency
+        - available_balance
+        - reserved_balance
+        - status
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        customer_id:
+          type: string
+          format: uuid
+          example: 3f1b7b0e-1d6a-4a7d-8b7c-2a1f4b9e6c11
+        currency:
+          $ref: "#/components/schemas/Currency"
+        available_balance:
+          type: number
+          format: double
+          example: 1000.00
+        reserved_balance:
+          type: number
+          format: double
+          example: 0.00
+        status:
+          $ref: "#/components/schemas/AccountStatus"
+
+    CreateHoldRequest:
+      type: object
+      required:
+        - payment_id
+        - amount
+        - currency
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        amount:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+
+    CreateHoldResponse:
+      type: object
+      required:
+        - hold_id
+        - account_id
+        - amount
+        - status
+      properties:
+        hold_id:
+          type: string
+          format: uuid
+          example: b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e
+        account_id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        amount:
+          type: number
+          format: double
+          example: 200.00
+        status:
+          $ref: "#/components/schemas/HoldStatus"
+
+    HoldStatusResponse:
+      type: object
+      required:
+        - hold_id
+        - status
+      properties:
+        hold_id:
+          type: string
+          format: uuid
+          example: b2c3d4e5-6f7a-8b9c-0d1e-2f3a4b5c6d7e
+        status:
+          $ref: "#/components/schemas/HoldStatus"
+
+    CreatePaymentRequest:
+      type: object
+      required:
+        - source_account_id
+        - destination_account_id
+        - amount
+        - currency
+      properties:
+        source_account_id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        destination_account_id:
+          type: string
+          format: uuid
+          example: 1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+        amount:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+
+    CreatePaymentResponse:
+      type: object
+      required:
+        - payment_id
+        - status
+        - amount
+        - currency
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        amount:
+          type: number
+          format: double
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+
+    PaymentResponse:
+      type: object
+      required:
+        - payment_id
+        - status
+        - amount
+        - currency
+        - created_at
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+        amount:
+          type: number
+          format: double
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-03T10:00:00Z"
+
+    CancelPaymentResponse:
+      type: object
+      required:
+        - payment_id
+        - status
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        status:
+          $ref: "#/components/schemas/PaymentStatus"
+
+    LedgerEntryInput:
+      type: object
+      required:
+        - account_id
+        - direction
+        - amount
+        - currency
+        - entry_type
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        direction:
+          $ref: "#/components/schemas/LedgerDirection"
+        amount:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+        entry_type:
+          type: string
+          example: PAYMENT
+
+    CreateLedgerEntriesRequest:
+      type: object
+      required:
+        - payment_id
+        - entries
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        entries:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/LedgerEntryInput"
+
+    CreateLedgerEntriesResponse:
+      type: object
+      required:
+        - payment_id
+        - entries_created
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        entries_created:
+          type: integer
+          example: 2
+
+    BalanceHistoryEntry:
+      type: object
+      required:
+        - id
+        - direction
+        - amount
+        - currency
+        - entry_type
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: e1f2a3b4-5c6d-7e8f-9a0b-1c2d3e4f5a6b
+        direction:
+          $ref: "#/components/schemas/LedgerDirection"
+        amount:
+          type: number
+          format: double
+          example: 200.00
+        currency:
+          $ref: "#/components/schemas/Currency"
+        entry_type:
+          type: string
+          example: PAYMENT
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-03T10:00:00Z"
+
+    AccountBalanceHistoryResponse:
+      type: object
+      required:
+        - account_id
+        - entries
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/BalanceHistoryEntry"
+
+    PaymentLedgerEntry:
+      type: object
+      required:
+        - account_id
+        - direction
+        - amount
+      properties:
+        account_id:
+          type: string
+          format: uuid
+          example: 9a7d2b3e-4f5c-4b1d-8f2a-7c6d5e4f3b21
+        direction:
+          $ref: "#/components/schemas/LedgerDirection"
+        amount:
+          type: number
+          format: double
+          example: 200.00
+
+    PaymentLedgerEntriesResponse:
+      type: object
+      required:
+        - payment_id
+        - entries
+      properties:
+        payment_id:
+          type: string
+          format: uuid
+          example: d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/PaymentLedgerEntry"
