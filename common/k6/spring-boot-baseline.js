@@ -21,7 +21,8 @@ export const options = {
 };
 
 export default function () {
-  const response = http.get('http://localhost:8080/hello');
+  //const response = http.get('http://localhost:8080/hello');
+  const response = http.get('http://localhost:8080/tables');
 
   check(response, {
     'status is 200': (r) => r.status === 200,
