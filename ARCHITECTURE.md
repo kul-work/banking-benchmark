@@ -7,7 +7,7 @@ The goal is to implement the same architecture and business logic in both:
 - **Laravel Rust** (1 monolith app with 3 internal services)
 - **Spring Boot** (1 monolith app with 3 internal services)
 
-Then compare them under identical workloads, infrastructure, data, and observability.
+Then compare them under identical workloads, infrastructure, data, and measurement.
 
 ---
 
@@ -65,8 +65,6 @@ Each technology stack runs as a single deployable application containing three m
 |---|---|
 | PostgreSQL | Primary database |
 | Redis (lists) | Asynchronous events and queue processing (same broker for both stacks) |
-| OpenTelemetry | Application & database tracing |
-| Prometheus / Grafana | Metrics and dashboards |
 | k6 / Gatling / Locust | Load testing |
 
 ---
@@ -686,7 +684,7 @@ Events are published **only after the database transaction has committed**:
 Rules:
 
 - Never push to Redis inside the database transaction. A rolled-back payment must never produce an event.
-- A failed push does not fail or roll back the payment. Log it and count it in a `payment_events_publish_failures` metric.
+- A failed push does not fail or roll back the payment. Log it as `payment_event_publish_failed` with the payment ID, so failures can be counted from the logs after the run.
 - No outbox relay. The `payment_events` row is the durable record; losing an event on a crash between commit and the push is acceptable for this benchmark because consumers do non-critical work.
 
 Keep the consumer logic simple: pop, log or increment a counter, acknowledge.
@@ -706,7 +704,6 @@ Keep the consumer logic simple: pop, log or increment a counter, acknowledge.
 | Event publishing | After commit | After commit (`@TransactionalEventListener(phase = AFTER_COMMIT)`) |
 | Idempotency | Database unique key | Database unique key |
 | Optimistic locking | Version column | Version column |
-| Observability | OpenTelemetry | Micrometer + OpenTelemetry |
 | Load testing | k6 | k6 |
 | Build | `cargo build --release` | `mvn spring-boot:run` |
 | Runtime | Native binary | JVM |
@@ -835,9 +832,10 @@ Measure both service-level and journey-level KPIs.
 | Error rate | Percentage of failed requests |
 | CPU usage | CPU cores consumed |
 | Memory usage | RSS or heap usage |
-| DB connections | Active, idle, waiting |
-| Queue depth | Messages waiting in queue |
-| Queue lag | Oldest unprocessed message age |
+| DB connections | Active and idle connections per application |
+| Queue depth | Jobs waiting in each queue |
+| Queue drain time | Time for all queues to empty after load stops |
+| Redis commands | Redis commands per second, by command |
 | Payments per second | Successful end-to-end payments |
 | Consistency errors | Duplicate payments, incorrect balances, missing ledger entries |
 
@@ -859,7 +857,7 @@ For a fair comparison:
 10. Measure warm steady-state performance, not only cold start.
 11. Disable debug logging and profiling during benchmarking.
 12. Measure CPU, memory, DB connections, and queue depth alongside latency.
-13. Use OpenTelemetry tracing to identify bottlenecks.
+13. Measure from outside the applications only (see section 16). Do not run tracing or in-app metrics during reported runs.
 14. Test both isolated module endpoints and end-to-end journeys.
 
 ---
@@ -888,21 +886,22 @@ Cooldown:      0 payments/s for 2 minutes
 
 ---
 
-## 16. Observability
+## 16. Measurement
 
-Instrument each application and its internal services with:
+All KPIs are measured from outside the applications, with the same tools for both stacks. Neither application ships tracing or metrics instrumentation for the benchmark: Spring Boot gets Micrometer out of the box while Laravel Rust has no equivalent metrics, so in-app numbers would compare two different telemetry implementations, and their overhead would sit on the measured hot path.
 
-- Request rate
-- Latency histograms
-- Error rate
-- Database query duration
-- Database connection pool usage
-- Queue producer/consumer metrics
-- Distributed traces
+| KPI | Source |
+|---|---|
+| Throughput, p50/p95/p99 latency, error rate | k6 (client-side) |
+| CPU, memory | `docker stats` on the application container |
+| DB connections | `pg_stat_activity`, grouped by `application_name` and `state` |
+| Queue depth, queue drain time | `LLEN` on each Redis queue list, sampled during and after the run |
+| Redis commands | `INFO commandstats`, reset with `CONFIG RESETSTAT` before each run |
+| Consistency errors | SQL checks after the run (balances, holds, ledger debit = credit, no duplicate payments) |
 
-Use OpenTelemetry for tracing in both implementations.
+Each application must set a distinct PostgreSQL `application_name` so its connections can be told apart.
 
-Spring Boot can use Actuator and Micrometer for metrics. Laravel Rust should expose equivalent metrics through OpenTelemetry-compatible instrumentation.
+Tracing (Laravel Rust's `opentelemetry` feature, Spring's Micrometer Tracing) may be enabled only in separate diagnostic runs to find a bottleneck. Never report numbers from a run with tracing enabled.
 
 ---
 
@@ -931,8 +930,7 @@ banking-benchmark/
 ├── infra/
 │   ├── docker-compose.yml
 │   ├── postgres/
-│   ├── redis/
-│   └── otel/
+│   └── redis/
 └── reports/
 ```
 
@@ -1014,6 +1012,6 @@ The benchmark is only meaningful if both stacks implement the same:
 - Database schema
 - Business rules
 - Concurrency controls
-- Observability
+- Measurement
 - Infrastructure
 - Load profile
