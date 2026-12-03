@@ -30,7 +30,7 @@ export default function () {
 
 export function handleSummary(data) {
   return {
-    'reports/report.spring-boot-baseline.html': htmlReport(data),
+    'reports/report.spring-boot-readheavy.html': htmlReport(data),
     stdout: textSummary(data, { indent: ' ', enableColors: true }),
   };
 }

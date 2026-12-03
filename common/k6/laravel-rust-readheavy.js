@@ -30,7 +30,7 @@ export default function () {
 
 export function handleSummary(data) {
   return {
-    'reports/report.laravel-rust-baseline.html': htmlReport(data),
+    'reports/report.laravel-rust-readheavy.html': htmlReport(data),
     stdout: textSummary(data, { indent: ' ', enableColors: true }),
   };
 }
