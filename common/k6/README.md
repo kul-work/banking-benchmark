@@ -1,0 +1,22 @@
+### Lavarel Rust
+
+cd ./lavarel-rust
+
+//dev
+laravel dev
+
+//prod
+npm run build
+cargo build --release
+cargo run
+
+
+### Spring Boot with Java 21
+
+cd ./spring-boot
+mvn clean build
+mvn spring-boot:run
+
+## RUN BENCHMARKS
+
+k6 run ./common/k6/script.js --summary-export=reports\script.json
