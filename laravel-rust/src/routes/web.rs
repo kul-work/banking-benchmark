@@ -2,9 +2,13 @@ use laravel::http::middleware::PreventRequestForgery;
 use laravel::prelude::*;
 
 use crate::http::handlers::welcome;
+use crate::models::User;
 
 pub fn routes(route: &mut Router) {
     route.get("/", welcome::show);
+
+    route.get("/hello", async || "Hello, World!");
+    route.get("/users/{user}", async |user: User| user.name);
 
     route
         .fallback(async || laravel::abort(404))
