@@ -1,11 +1,17 @@
+# Banking Benchmark
+
+Testing Lavarel Rust vs. Spring Boot performance.
+
+## Running apps
+
 ### Lavarel Rust with Rust 1.99+
 
 cd ./lavarel-rust
 
-//dev
+//Development
 laravel dev
 
-//prod
+//Production
 npm run build
 cargo build --release
 cargo run
