@@ -675,7 +675,7 @@ For benchmarking, use Redis Streams or SQS. Keep the consumer logic simple.
 | Optimistic locking | Version column | Version column |
 | Observability | OpenTelemetry | Micrometer + OpenTelemetry |
 | Load testing | k6 | k6 |
-| Build | `cargo build --release` | `./gradlew bootJar` |
+| Build | `cargo build --release` | `mvn spring-boot:run` |
 | Runtime | Native binary | JVM |
 
 ---
