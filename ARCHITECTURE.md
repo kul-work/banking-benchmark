@@ -44,7 +44,7 @@ This is not a production banking system. It is a controlled benchmark architectu
  │ service    │ │ service    │ │  service   │
  └─────┬──────┘ └─────┬──────┘ └─────┬──────┘
        │              │              │
-       └────── PostgreSQL ────────────┘
+       └────── PostgreSQL ───────────┘
                       │
               ┌───────┴────────┐
               │ Redis / SQS    │
@@ -908,7 +908,7 @@ banking-benchmark/
 ```yaml
 services:
   postgres:
-    image: postgres:16
+    image: postgres:18
     environment:
       POSTGRES_USER: banking
       POSTGRES_PASSWORD: banking
