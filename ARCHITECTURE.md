@@ -696,7 +696,7 @@ Keep the consumer logic simple: pop, log or increment a counter, acknowledge.
 | Component | Laravel Rust | Spring Boot |
 |---|---|---|
 | Language | Rust | Java 21 |
-| Web framework | Laravel Rust / Axum | Spring Web or WebFlux |
+| Web framework | Laravel Rust | Spring Web |
 | Database | PostgreSQL | PostgreSQL |
 | ORM | Laravel Rust ORM | Spring Data JPA or jOOQ |
 | Transactions | `db::transaction` | `@Transactional` |
