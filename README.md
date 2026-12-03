@@ -18,7 +18,7 @@ laravel dev
 //Production
 npm run build
 cargo build --release
-cargo run
+cargo run --release
 
 ### Spring Boot with Java 21
 
