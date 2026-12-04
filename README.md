@@ -23,7 +23,7 @@ cargo run --release
 ### Spring Boot with Java 21
 
 cd ./spring-boot
-mvn clean build
+mvn clean install
 mvn spring-boot:run
 
 ## RUN BENCHMARKS
