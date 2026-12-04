@@ -118,3 +118,35 @@ To keep comparisons valid (see [ARCHITECTURE.md](ARCHITECTURE.md) sections 14 an
 - Disable debug logging, profiling, and in-app tracing during reported benchmark runs.
 - Measure KPIs externally (`k6`, `docker stats`, `pg_stat_activity`, Redis `LLEN` / `INFO commandstats`, and post-run SQL consistency checks).
 - Run each scenario at least 3 times and report median results.
+
+---
+
+## Smoke Test Conclusion
+
+Preliminary k6 smoke tests (60s warm-up at 2 VUs + 65s load stage up to 20 VUs) were executed locally on a single laptop for both stacks. These runs validate basic functionality and relative behavior before full-duration benchmarks on dedicated infrastructure.
+
+### Test Environment (Local Laptop)
+
+- **Infra**: Intel(R) i5 CPU, 16 GB RAM, OS Windows 11 
+- **Runtimes & Tools**: `rustc 1.100.1`, Java `21`, `k6 v2.4.0`
+- **Note**: App server, database, and `k6` all ran on the same machine.
+
+### Results Summary
+
+| Scenario | Stack | Requests | Throughput | Error rate | Avg | p50 (med) | p95 | Max | Report |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Baseline (`GET /api/version`) | Laravel Rust | 1,465,283 | 22,542.6 req/s | 0.00% | 0.69 ms | 0.64 ms | 1.54 ms | 68.78 ms | [HTML](reports/report.laravel-rust-baseline.html) |
+| Baseline (`GET /api/version`) | Spring Boot | 722,214 | 11,110.9 req/s | 0.00% | 1.39 ms | 1.12 ms | 3.02 ms | 411.87 ms | [HTML](reports/report.spring-boot-baseline.html) |
+| Read-heavy (`GET /tables`) | Laravel Rust | 252,679 | 3,887.2 req/s | 0.00% | 4.32 ms | 4.22 ms | 6.02 ms | 121.06 ms | [HTML](reports/report.laravel-rust-readheavy.html) |
+| Read-heavy (`GET /tables`) | Spring Boot | 147,899 | 2,275.3 req/s | 0.00% | 7.23 ms | 6.66 ms | 12.24 ms | 224.87 ms | [HTML](reports/report.spring-boot-readheavy.html) |
+
+### Takeaways
+
+- **Baseline (`GET /api/version`)**: <span style="color:#D97706">Laravel Rust delivered ~2.03x higher throughput</span> (`22,542.6` vs. `11,110.9` req/s) with roughly half the p50/p95 latency (`0.64 ms` / `1.54 ms` vs. `1.12 ms` / `3.02 ms`) and much tighter tail max (`68.78 ms` vs. `411.87 ms`).
+- **Read-heavy (`GET /tables`)**: <span style="color:#D97706">Laravel Rust delivered ~1.71x higher throughput</span> (`3,887.2` vs. `2,275.3` req/s) and roughly half the p95 latency (`6.02 ms` vs. `12.24 ms`).
+- **Scope caveat**: <span style="color:#D97706">These are short local smoke tests</span> on a laptop (not isolated hardware or the 10–30 min steady-state runs in [ARCHITECTURE.md](ARCHITECTURE.md)), and the read-heavy script currently exercises `GET /tables` rather than the full `accounts`/`payments`/`ledger` endpoints.
+
+
+## Status
+
+WiP
