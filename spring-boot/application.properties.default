@@ -5,3 +5,15 @@ spring.datasource.driver-class-name=org.postgresql.Driver
 
 spring.jpa.open-in-view=false
 spring.jackson.property-naming-strategy=SNAKE_CASE
+
+# Laravel parity: database-backed sessions (SESSION_DRIVER=database, SESSION_LIFETIME=120)
+spring.session.timeout=120m
+spring.session.jdbc.initialize-schema=always
+# Spring's schema script has no IF NOT EXISTS, so restarts would fail on existing tables
+spring.session.jdbc.continue-on-error=true
+
+# No login on this API, so skip Boot's generated in-memory user
+spring.autoconfigure.exclude=org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
+
+# Trusted hosts (Laravel production checks APP_URL's host); empty disables the check
+app.allowed-hosts=
