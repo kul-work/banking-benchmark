@@ -4,6 +4,8 @@ import { htmlReport } from 'https://raw.githubusercontent.com/benc-uk/k6-reporte
 import { textSummary } from 'https://jslib.k6.io/k6-summary/0.0.1/index.js';
 
 export const options = {
+  // keep the session cookie across iterations, like a returning user
+  noCookiesReset: true,
   thresholds: {
     http_req_failed: ['rate<0.01'],
     http_req_duration: ['p(99)<1000'],
