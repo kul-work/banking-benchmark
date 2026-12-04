@@ -18,7 +18,7 @@ function Call($name, $method, $url, $body) {
 }
 
 # account with 500 available
-Call 'POST /accounts 500 EUR' 'POST' "$base/accounts" ('{{"customer_id":"{0}","currency":"EUR","initial_balance":500.00}}' -f $customer)
+Call 'POST /accounts 500 EUR' 'POST' "$base/api/accounts" ('{{"customer_id":"{0}","currency":"EUR","initial_balance":500.00}}' -f $customer)
 $acc2 = ($script:lastJson | ConvertFrom-Json).id
 
 # 6 parallel holds of 100 on the same account
@@ -28,12 +28,12 @@ $jobs = 1..6 | ForEach-Object {
     Start-Job -ScriptBlock {
         param($url, $bodyFile)
         curl.exe -s -w "%{http_code}" -X POST $url -H 'Content-Type: application/json' -d "@$bodyFile"
-    } -ArgumentList "$base/accounts/$acc2/holds", $holdBody
+    } -ArgumentList "$base/api/accounts/$acc2/holds", $holdBody
 }
 $codes = $jobs | Wait-Job | Receive-Job
 $jobs | Remove-Job
 Write-Output "=== parallel hold status codes:"
 $codes | ForEach-Object { Write-Output "  $_" }
 
-Call 'GET account after parallel holds' 'GET' "$base/accounts/$acc2"
+Call 'GET account after parallel holds' 'GET' "$base/api/accounts/$acc2"
 Write-Output "CONCURRENCY-ACCOUNT $acc2"
