@@ -1,4 +1,4 @@
-# Lavarel Rust vs. Spring Boot Java - vanilla perfomance benchmark
+# Laravel Rust vs. Spring Boot Java - vanilla perfomance benchmark
 
 Fair performance benchmark comparing **Laravel Rust** and **Spring Boot** using an identical modular monolith banking architecture.
 
