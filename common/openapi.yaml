@@ -9,9 +9,9 @@ info:
     exact contract.
 
 servers:
-  - url: http://localhost:8080
+  - url: http://localhost:8000
     description: Laravel Rust - Banking Monolith
-  - url: http://localhost:8180
+  - url: http://localhost:8080
     description: Spring Boot - Banking Monolith
 
 tags:
