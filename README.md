@@ -149,4 +149,4 @@ Preliminary k6 smoke tests (60s warm-up at 2 VUs + 65s load stage up to 20 VUs) 
 
 ## Status
 
-WiP
+WiP, overall about 12% of the specified system is implemented.
