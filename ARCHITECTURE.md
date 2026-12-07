@@ -911,7 +911,6 @@ Tracing (Laravel Rust's `opentelemetry` feature, Spring's Micrometer Tracing) ma
 banking-benchmark/
 ├── common/
 │   ├── openapi.yaml
-│   ├── postman/
 │   └── k6/
 │       ├── baseline.js
 │       ├── read-heavy.js
