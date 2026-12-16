@@ -161,7 +161,7 @@ paths:
       tags:
         - accounts
       summary: Capture hold
-      description: Captures an active hold and clears the reserved_balance.
+      description: Captures an active hold and reduces reserved_balance by the hold amount.
       operationId: captureHold
       parameters:
         - $ref: "#/components/parameters/HoldId"
