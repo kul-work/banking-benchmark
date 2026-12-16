@@ -51,6 +51,8 @@ Each technology stack runs as a single deployable application containing three m
                                 └────────────────┘
 ```
 
+> **Note:** Redis is not on the critical path or used for caching—it only acts as a minimal queue broker for non-critical post-commit workers.
+
 ### Internal Services
 
 | Service | Responsibility |
