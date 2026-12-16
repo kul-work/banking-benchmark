@@ -94,7 +94,7 @@ Owns:
 - Payment orchestration
 - Payment events
 
-It does **not** directly update account tables or balances. It calls the `accounts` service in-process to reserve, capture, or release funds, and the `ledger` service in-process to record entries.
+It does **not** directly update account tables or balances. It calls the `accounts` service in-process to reserve, capture, release, or credit funds, and the `ledger` service in-process to record entries.
 
 ### 3.3 `ledger` service
 
@@ -358,7 +358,7 @@ Response:
 ```json
 {
   "payment_id": "d1f7a9b2-3c4d-4e5f-8a9b-1c2d3e4f5a6b",
-  "status": "PENDING",
+  "status": "COMPLETED",
   "amount": 200.00,
   "currency": "EUR"
 }
@@ -518,16 +518,22 @@ This is the main benchmark journey, orchestrated in-process inside the monolith.
 
 7. accounts service
    Captures hold
-   Reduces available_balance
-   Clears reserved_balance
+   Reduces reserved_balance on source_account_id
 
-8. payments service
-   Marks payment as COMPLETED
-   Commits the transaction
-   Publishes PaymentCompleted event to the Redis queues (after commit)
+8. payments service → accounts service (in-process)
+   Credit destination_account_id
 
-9. notification-worker
-   Consumes PaymentCompleted event
+9. accounts service
+   Validates destination account
+   Increases available_balance on destination_account_id
+
+10. payments service
+    Marks payment as COMPLETED
+    Commits the transaction
+    Publishes PaymentCompleted event to the Redis queues (after commit)
+
+11. notification-worker, audit-worker, reporting-worker
+    Consume PaymentCompleted event from their respective Redis queues
 ```
 
 ---
