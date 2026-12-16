@@ -1,0 +1,1 @@
+- Add a run-benchmark.sh - so anyone can reproduce de test easily once installed.
