@@ -96,6 +96,38 @@ class AccountControllerWebMvcTest {
     }
 
     @Test
+    void createAccountAcceptsZeroInitialBalanceAndRejectsMissingFieldsOrMalformedJson() throws Exception {
+        UUID customerId = UUID.randomUUID();
+        UUID accountId = UUID.randomUUID();
+        when(accountService.create(eq(customerId), eq("EUR"), eq(new BigDecimal("0.00"))))
+                .thenReturn(new Account(accountId, customerId, "EUR", new BigDecimal("0.00")));
+
+        mockMvc.perform(post("/api/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "customer_id": "%s",
+                                  "currency": "EUR",
+                                  "initial_balance": 0.00
+                                }
+                                """.formatted(customerId)))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.available_balance").value(0.00));
+
+        mockMvc.perform(post("/api/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/accounts")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{bad"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+    }
+
+    @Test
     void createAccountReturns404WhenCustomerMissing() throws Exception {
         UUID customerId = UUID.randomUUID();
         when(accountService.create(any(), any(), any()))
@@ -218,6 +250,75 @@ class AccountControllerWebMvcTest {
                                 """.formatted(paymentId)))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void createHoldRejectsNegativeAmountInvalidCurrencyMissingFieldsAndBadPathOrJson() throws Exception {
+        UUID accountId = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+
+        mockMvc.perform(post("/api/accounts/{id}/holds", accountId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "payment_id": "%s",
+                                  "amount": -10.00,
+                                  "currency": "EUR"
+                                }
+                                """.formatted(paymentId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/accounts/{id}/holds", accountId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "payment_id": "%s",
+                                  "amount": 10.00,
+                                  "currency": "eu"
+                                }
+                                """.formatted(paymentId)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/accounts/{id}/holds", accountId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("VALIDATION_ERROR"));
+
+        mockMvc.perform(post("/api/accounts/not-a-uuid/holds")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "payment_id": "%s",
+                                  "amount": 10.00,
+                                  "currency": "EUR"
+                                }
+                                """.formatted(paymentId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+
+        mockMvc.perform(post("/api/accounts/{id}/holds", accountId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{bad"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+
+        verifyNoInteractions(accountService);
+    }
+
+    @Test
+    void captureAndReleaseReturn400OnInvalidUuidPath() throws Exception {
+        mockMvc.perform(post("/api/holds/not-a-uuid/capture"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
+
+        mockMvc.perform(post("/api/holds/not-a-uuid/release"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("INVALID_REQUEST"));
 
         verifyNoInteractions(accountService);
     }

@@ -87,6 +87,10 @@ class AccountRoutesIntegrationTest {
                 .andExpect(jsonPath("$.available_balance").value(750.00))
                 .andExpect(jsonPath("$.reserved_balance").value(0.00));
 
+        mockMvc.perform(post("/api/holds/{id}/capture", holdId))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("INVALID_HOLD_STATE"));
+
         mockMvc.perform(post("/api/holds/{id}/release", holdId))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value("INVALID_HOLD_STATE"));
@@ -107,9 +111,24 @@ class AccountRoutesIntegrationTest {
                 .andExpect(jsonPath("$.available_balance").value(500.00))
                 .andExpect(jsonPath("$.reserved_balance").value(0.00));
 
+        mockMvc.perform(post("/api/holds/{id}/release", holdId))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value("INVALID_HOLD_STATE"));
+
         mockMvc.perform(post("/api/holds/{id}/capture", holdId))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error").value("INVALID_HOLD_STATE"));
+    }
+
+    @Test
+    void createAccountAllowsZeroInitialBalance() throws Exception {
+        UUID accountId = createAccount("EUR", "0.00");
+
+        mockMvc.perform(get("/api/accounts/{id}", accountId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.available_balance").value(0.00))
+                .andExpect(jsonPath("$.reserved_balance").value(0.00))
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     @Test
