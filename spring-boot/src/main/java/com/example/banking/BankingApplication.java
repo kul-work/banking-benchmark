@@ -16,7 +16,7 @@ public class BankingApplication {
 
     @GetMapping("/hello")
     public String hello(
-            @RequestParam(value = "name", defaultValue = "World") String name) {
+            @RequestParam(value = "name", defaultValue = "World, Spring Boot Java") String name) {
         return "Hello, " + name + "!";
     }
 }
